@@ -14,6 +14,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -27,7 +28,7 @@ from app.api.deps import (
 from app.core.calculation import calculate_commission, calculate_management_share
 from app.models.product import Product
 from app.models.proof import Proof
-from app.models.report import Report, ReportItem, ReportStatus
+from app.models.report import Report, ReportHistory, ReportItem, ReportStatus
 from app.models.user import User, UserRole
 from app.schemas.report import (
     PaginatedReportResponse,
@@ -115,6 +116,9 @@ async def create_report(
     report = Report(
         freelancer_id=current_user.id,
         report_date=report_date,
+        payment_method=report_in.payment_method,
+        sale_location=report_in.sale_location,
+        notes=report_in.notes,
         status=ReportStatus.PENDING,
         total_bottles=total_bottles,
         total_omzet=total_omzet,
@@ -134,6 +138,17 @@ async def create_report(
         )
         db.add(item_obj)
 
+    db.add(
+        ReportHistory(
+            report_id=report.id,
+            actor_id=current_user.id,
+            action="created",
+            from_status=None,
+            to_status=ReportStatus.PENDING.value,
+            notes=report_in.notes,
+        )
+    )
+
     await db.commit()
 
     # Re-fetch dengan relasi lengkap
@@ -143,6 +158,7 @@ async def create_report(
             selectinload(Report.items).joinedload(ReportItem.product),
             selectinload(Report.proofs),
             selectinload(Report.freelancer),
+            selectinload(Report.histories).joinedload(ReportHistory.actor),
         )
         .where(Report.id == report.id)
     )
@@ -209,6 +225,59 @@ async def upload_report_proof(
     return proof
 
 
+@router.get("/{report_id}/proofs/{proof_id}")
+async def download_report_proof(
+    report_id: int,
+    proof_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> FileResponse:
+    """Mengakses file bukti penjualan secara privat (wajib JWT: hanya pemilik laporan atau Manajemen)."""
+    report_res = await db.execute(select(Report).where(Report.id == report_id))
+    report = report_res.scalar_one_or_none()
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Laporan dengan ID {report_id} tidak ditemukan.",
+        )
+
+    if (
+        current_user.role == UserRole.FREELANCER
+        and report.freelancer_id != current_user.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akses ditolak. Anda tidak berhak membuka bukti laporan freelancer lain.",
+        )
+
+    proof_res = await db.execute(
+        select(Proof).where(Proof.id == proof_id, Proof.report_id == report_id)
+    )
+    proof = proof_res.scalar_one_or_none()
+    if not proof:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Bukti dengan ID {proof_id} tidak ditemukan pada laporan {report_id}.",
+        )
+
+    resolved_path = Path(proof.file_path).resolve()
+    upload_root = UPLOAD_DIR.resolve()
+    if (
+        not str(resolved_path).startswith(str(upload_root))
+        or not resolved_path.is_file()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="File bukti tidak ditemukan di server.",
+        )
+
+    return FileResponse(
+        path=str(resolved_path),
+        media_type=proof.content_type,
+        filename=proof.file_name,
+    )
+
+
 @router.get("", response_model=PaginatedReportResponse)
 async def list_reports(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -272,6 +341,7 @@ async def list_reports(
             selectinload(Report.items).joinedload(ReportItem.product),
             selectinload(Report.proofs),
             selectinload(Report.freelancer),
+            selectinload(Report.histories).joinedload(ReportHistory.actor),
         )
         .order_by(Report.report_date.desc(), Report.id.desc())
     )
@@ -305,6 +375,7 @@ async def get_report_detail(
             selectinload(Report.items).joinedload(ReportItem.product),
             selectinload(Report.proofs),
             selectinload(Report.freelancer),
+            selectinload(Report.histories).joinedload(ReportHistory.actor),
         )
         .where(Report.id == report_id)
     )
@@ -342,6 +413,7 @@ async def verify_report(
             selectinload(Report.items).joinedload(ReportItem.product),
             selectinload(Report.proofs),
             selectinload(Report.freelancer),
+            selectinload(Report.histories).joinedload(ReportHistory.actor),
         )
         .where(Report.id == report_id)
     )
@@ -360,12 +432,35 @@ async def verify_report(
                 detail=f"Catatan alasan wajib diisi jika status '{verify_in.status.value}'.",
             )
 
+    old_status = report.status.value
     report.status = verify_in.status
     report.revision_notes = verify_in.revision_notes
 
+    db.add(
+        ReportHistory(
+            report_id=report.id,
+            actor_id=current_user.id,
+            action="verified",
+            from_status=old_status,
+            to_status=verify_in.status.value,
+            notes=verify_in.revision_notes,
+        )
+    )
+
     await db.commit()
-    await db.refresh(report)
-    return report
+
+    refreshed = await db.execute(
+        select(Report)
+        .options(
+            selectinload(Report.items).joinedload(ReportItem.product),
+            selectinload(Report.proofs),
+            selectinload(Report.freelancer),
+            selectinload(Report.histories).joinedload(ReportHistory.actor),
+        )
+        .where(Report.id == report_id)
+        .execution_options(populate_existing=True)
+    )
+    return refreshed.scalar_one()
 
 
 @router.put("/{report_id}/revision", response_model=ReportResponse)
@@ -431,12 +526,32 @@ async def submit_report_revision(
         db.add(new_item)
 
     # Perbarui data laporan dan kembalikan status ke PENDING untuk dicek ulang oleh manajemen
+    old_status = report.status.value
+    if revision_in.payment_method is not None:
+        report.payment_method = revision_in.payment_method
+    if revision_in.sale_location is not None:
+        report.sale_location = revision_in.sale_location
+    if revision_in.notes is not None:
+        report.notes = revision_in.notes
+
     report.total_bottles = total_bottles
     report.total_omzet = total_omzet
     report.commission_amount = commission
     report.management_share = management_share
     report.status = ReportStatus.PENDING
     report.revision_notes = f"[Direvisi oleh Freelancer pada {datetime.now(UTC).strftime('%Y-%m-%d %H:%M:%S')}] {report.revision_notes or ''}".strip()
+
+    db.add(
+        ReportHistory(
+            report_id=report.id,
+            actor_id=current_user.id,
+            action="revised",
+            from_status=old_status,
+            to_status=ReportStatus.PENDING.value,
+            notes=revision_in.notes
+            or "Perbaikan laporan dikirim ulang oleh freelancer.",
+        )
+    )
 
     await db.commit()
 
@@ -447,7 +562,9 @@ async def submit_report_revision(
             selectinload(Report.items).joinedload(ReportItem.product),
             selectinload(Report.proofs),
             selectinload(Report.freelancer),
+            selectinload(Report.histories).joinedload(ReportHistory.actor),
         )
-        .where(Report.id == report.id)
+        .where(Report.id == report_id)
+        .execution_options(populate_existing=True)
     )
     return refreshed.scalar_one()

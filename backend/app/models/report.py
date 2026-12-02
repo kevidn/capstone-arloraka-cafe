@@ -84,6 +84,42 @@ class Report(Base, TimestampMixin):
         cascade="all, delete-orphan",
         lazy="selectin",
     )
+    histories: Mapped[list["ReportHistory"]] = relationship(
+        "ReportHistory",
+        back_populates="report",
+        cascade="all, delete-orphan",
+        order_by="ReportHistory.created_at.asc()",
+        lazy="selectin",
+    )
+
+
+class ReportHistory(Base):
+    __tablename__ = "report_histories"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("reports.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    actor_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    action: Mapped[str] = mapped_column(
+        String(50), nullable=False
+    )  # created, verified, revised
+    from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+    report: Mapped["Report"] = relationship("Report", back_populates="histories")
+    actor: Mapped["User"] = relationship("User", lazy="joined")
 
 
 class ReportItem(Base, TimestampMixin):

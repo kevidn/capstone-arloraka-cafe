@@ -16,6 +16,13 @@ class UserCreate(UserBase):
     password: str
 
 
+class UserUpdate(BaseModel):
+    name: str | None = Field(None, min_length=2, max_length=100)
+    freelancer_code: str | None = Field(None, max_length=20)
+    is_active: bool | None = None
+    role: UserRole | None = None
+
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str

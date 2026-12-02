@@ -36,12 +36,35 @@ class ProofResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ReportHistoryResponse(BaseModel):
+    id: int
+    actor_id: int
+    actor: UserResponse | None = None
+    action: str
+    from_status: str | None = None
+    to_status: str
+    notes: str | None = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class ReportCreate(BaseModel):
     report_date: datetime | None = None
+    payment_method: str | None = Field(
+        None, description="Metode pembayaran (Cash, QRIS, Transfer)"
+    )
+    sale_location: str | None = Field(None, description="Lokasi penjualan")
+    notes: str | None = Field(None, description="Catatan tambahan laporan")
     items: list[ReportItemCreate] = Field(..., min_length=1)
 
 
 class ReportRevisionUpdate(BaseModel):
+    payment_method: str | None = Field(
+        None, description="Metode pembayaran (Cash, QRIS, Transfer)"
+    )
+    sale_location: str | None = Field(None, description="Lokasi penjualan")
+    notes: str | None = Field(None, description="Catatan tambahan laporan")
     items: list[ReportItemCreate] = Field(..., min_length=1)
 
 
@@ -61,6 +84,10 @@ class ReportResponse(BaseModel):
     freelancer_id: int
     freelancer: UserResponse | None = None
     report_date: datetime
+    source_transaction_id: str | None = None
+    payment_method: str | None = None
+    sale_location: str | None = None
+    notes: str | None = None
     status: ReportStatus
     revision_notes: str | None = None
     total_bottles: int
@@ -71,6 +98,7 @@ class ReportResponse(BaseModel):
     anomaly_reason: str | None = None
     items: list[ReportItemResponse] = []
     proofs: list[ProofResponse] = []
+    histories: list[ReportHistoryResponse] = []
     created_at: datetime
     updated_at: datetime
 

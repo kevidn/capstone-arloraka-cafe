@@ -9,7 +9,6 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
 from app.core.config import settings
@@ -51,12 +50,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Static files for uploaded proofs
-uploads_path = Path("uploads")
-uploads_path.mkdir(exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(uploads_path)), name="uploads")
-
-# Include API Routers
+# Include API Routers (proof files are served via JWT-protected endpoint, never publicly)
 app.include_router(api_router, prefix="/api")
 
 
