@@ -174,3 +174,119 @@ Untuk memvalidasi integritas fungsi hitung komisi, alur perbaikan revisi dengan 
 python -m pytest -v
 ```
 Seluruh 7 skenario pengujian bisnis lulus 100% tanpa error.
+
+---
+
+## 8. Integrasi AI (Anomaly Detection & Generative Summary)
+
+Backend terhubung ke **dua layanan AI** sesuai arsitektur capstone.
+
+### 8.1. AI Deteksi Laporan Janggal (Isolation Forest)
+
+Model Isolation Forest dari folder `forest/` dijalankan sebagai servis FastAPI terpisah, lalu dipanggil backend lewat HTTP.
+
+**Alur:**
+
+```
+Freelancer POST /api/v1/reports
+   → backend simpan laporan ke database
+   → backend hitung riwayat freelancer (prior_orders, prior_orders_at_location, prior_location_median)
+   → backend POST http://127.0.0.1:8000/score
+   → hasil (is_anomaly, reasons, scoring_status, model_version, model_score) disimpan ke laporan
+   → frontend menampilkan badge peringatan pada antrean verifikasi
+```
+
+**Menjalankan servis model AI:**
+
+Model dilatih dengan `scikit-learn==1.6.1`, jadi **wajib memakai Python 3.13** (bukan 3.14).
+
+```bash
+# Sekali saja — buat venv khusus di folder forest dengan Python 3.13
+py -3.13 -m venv forest/.venv
+forest/.venv/Scripts/pip install -r forest/requirements.txt
+
+# Jalankan servis AI
+cd forest
+.venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+**Konfigurasi `.env`:**
+
+```env
+ANOMALY_SERVICE_URL=http://127.0.0.1:8000
+ANOMALY_SERVICE_TIMEOUT=10.0
+```
+
+**Kolom hasil AI pada tabel `reports`:**
+
+| Kolom | Tipe | Keterangan |
+| :--- | :--- | :--- |
+| `is_flagged_anomaly` | Boolean | `true` jika laporan ditandai anomali |
+| `anomaly_reasons` | JSON | Daftar `{code, message}`, mis. `ISOLATION_FOREST_ANOMALY`, `NEW_LOCATION_FOR_FREELANCER`, `RARE_LOCATION_FOR_FREELANCER` |
+| `scoring_status` | String | `scored`, `excluded_location`, `no_training_reference`, `no_location`, `error` |
+| `model_version` | String | Versi model yang dipakai |
+| `model_score` | Float | Skor anomali gabungan |
+| `model_threshold` | Float | Ambang batas model (0.5854 pada pilot) |
+
+**Sifat integrasi:** *best effort*. Jika servis AI mati atau timeout, laporan **tetap tersimpan** dengan `scoring_status = "error"` — tidak menggagalkan proses bisnis.
+
+### 8.2. AI Generative Summary (Ringkasan Naratif Dashboard)
+
+Endpoint baru untuk dashboard manajemen:
+
+```
+GET /api/v1/dashboard/summary?year=2026&month=12
+```
+
+Mengembalikan narasi ringkas performa penjualan + poin penting. Mendukung filter `year`, `month`, `start_date`, `end_date`.
+
+**Dua mode kerja:**
+
+| Mode | Kondisi | `source` |
+| :--- | :--- | :--- |
+| **LLM** | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` terisi & API sehat | `llm` |
+| **Template** | LLM belum dikonfigurasi **atau** API gagal/timeout | `template` |
+
+**Konfigurasi `.env` (opsional — kosongkan untuk mode template):**
+
+```env
+LLM_API_KEY=sk-xxxxxxxx
+LLM_BASE_URL=https://api.provider.com/v1
+LLM_MODEL=nama-model-generatif
+LLM_TIMEOUT=20.0
+```
+
+> `LLM_BASE_URL` harus berakhir di `/v1` (atau base path yang sama); backend memanggil `{LLM_BASE_URL}/chat/completions`.
+
+**Contoh respons:**
+
+```json
+{
+  "period_label": "Desember 2026",
+  "summary": "Pada Desember 2026, Arloraka Coffee mencatat 60 botol terjual dari 3 laporan yang disetujui, dengan total omzet Rp825.000. ...",
+  "highlights": [
+    "60 botol terjual dari 3 laporan disetujui, omzet Rp825.000.",
+    "Komisi freelancer Rp82.500; pendapatan Arloraka Rp742.500.",
+    "Produk terlaris: Kopi Susu Arloraka (35 botol, 63,6% omzet)."
+  ],
+  "source": "template",
+  "model": null,
+  "generated_at": "2026-12-11T12:46:59.865432Z"
+}
+```
+
+**Sifat integrasi:** *always available*. Endpoint tidak pernah gagal karena API eksternal — selalu ada fallback deterministik yang akurat terhadap data.
+
+### 8.3. Script Uji Integrasi AI
+
+| Script | Fungsi |
+| :--- | :--- |
+| `tests/run_ai_test_real.bat` | Nyalakan model Isolation Forest **asli** → test deteksi anomali → matikan |
+| `tests/run_ai_test.bat` | Versi mock (tanpa perlu Python 3.13) |
+| `tests/run_ai_summary_test.bat` | Nyalakan mock LLM → test Generative Summary (LLM + fallback) |
+
+```cmd
+cd backend
+tests\run_ai_test_real.bat
+tests\run_ai_summary_test.bat
+```

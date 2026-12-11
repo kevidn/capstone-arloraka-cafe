@@ -25,3 +25,6 @@ email-validator
 
 # --- File upload (bukti laporan) ---
 python-multipart
+
+# --- AI Anomaly Detection (HTTP client ke forest service) ---
+httpx

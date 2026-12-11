@@ -39,6 +39,7 @@ from app.schemas.report import (
     ReportRevisionUpdate,
     ReportVerifyRequest,
 )
+from app.services.anomaly import score_report
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -162,7 +163,13 @@ async def create_report(
         )
         .where(Report.id == report.id)
     )
-    return result.scalar_one()
+    report = result.scalar_one()
+
+    # AI Anomaly Detection (Isolation Forest service terpisah) - best effort
+    await score_report(db, report)
+    await db.commit()
+
+    return report
 
 
 @router.post(
@@ -567,4 +574,10 @@ async def submit_report_revision(
         .where(Report.id == report_id)
         .execution_options(populate_existing=True)
     )
-    return refreshed.scalar_one()
+    report = refreshed.scalar_one()
+
+    # Re-score setelah data direvisi (AI Anomaly Detection) - best effort
+    await score_report(db, report)
+    await db.commit()
+
+    return report

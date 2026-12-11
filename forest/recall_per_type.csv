@@ -1,0 +1,6 @@
+anomaly_type,n,IQR per lokasi,Baseline gabungan,Isolation Forest,LOF,Isolation Forest + aturan lokasi (ambang ketat),Isolation Forest + aturan lokasi (produksi)
+contextual_extreme,8,1.0,1.0,1.0,1.0,1.0,1.0
+contextual_subtle,6,0.833333,0.666667,1.0,1.0,0.333333,1.0
+distribution_tail,6,1.0,1.0,0.833333,1.0,0.5,0.833333
+global_extreme,9,1.0,1.0,1.0,1.0,1.0,1.0
+rare_location,38,0.0,1.0,0.973684,0.894737,1.0,1.0

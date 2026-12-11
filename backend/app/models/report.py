@@ -3,9 +3,11 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -64,11 +66,19 @@ class Report(Base, TimestampMixin):
     )  # 10% ceiling
     management_share: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    # AI Anomaly Detection hook (ready for AI Engineer integration)
+    # AI Anomaly Detection results (populated by Isolation Forest scoring service)
     is_flagged_anomaly: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
-    anomaly_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    anomaly_reasons: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
+    )  # list of {"code": str, "message": str}
+    scoring_status: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )  # scored, excluded_location, no_training_reference, error
+    model_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    model_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    model_threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Relationships
     freelancer: Mapped["User"] = relationship("User", back_populates="reports")

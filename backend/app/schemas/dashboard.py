@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -151,3 +152,18 @@ class ManagementMonthlyCommissionResponse(BaseModel):
     total_commission: int
     total_management_share: int
     items: list[FreelancerMonthlyCommissionItem]
+
+
+class DashboardSummaryResponse(BaseModel):
+    period_label: str = Field(..., description="Label periode yang diringkas")
+    summary: str = Field(..., description="Narasi ringkas performa penjualan")
+    highlights: list[str] = Field(
+        default_factory=list,
+        description="Poin-poin penting singkat yang bisa ditampilkan sebagai bullet",
+    )
+    source: Literal["llm", "template"] = Field(
+        ...,
+        description="'llm' jika dihasilkan model generatif, 'template' jika memakai fallback",
+    )
+    model: str | None = Field(None, description="Nama model generatif yang dipakai, jika ada")
+    generated_at: datetime

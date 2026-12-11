@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     # --- CORS (frontend Next.js) ---
     cors_origins: str = "http://localhost:3000"
 
+    # --- AI Anomaly Detection (Isolation Forest service) ---
+    anomaly_service_url: str = "http://127.0.0.1:8000"
+    anomaly_service_timeout: float = 10.0
+
+    # --- Generative AI (narrative dashboard summary) ---
+    # Kosongkan LLM_API_KEY untuk selalu memakai ringkasan berbasis template.
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_timeout: float = 20.0
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse the comma-separated `CORS_ORIGINS` value into a list."""
