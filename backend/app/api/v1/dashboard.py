@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -19,6 +19,7 @@ from app.schemas.dashboard import (
     AnnualTrendItem,
     AnnualTrendResponse,
     DashboardKPIResponse,
+    DashboardSummaryResponse,
     FreelancerDashboardResponse,
     FreelancerMonthlyCommissionItem,
     FreelancerPerformanceItem,
@@ -30,6 +31,7 @@ from app.schemas.dashboard import (
     ProductPerformanceItem,
     ProductPerformanceResponse,
 )
+from app.services.generative import build_context, generate_summary, now_utc
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -699,4 +701,127 @@ async def get_management_monthly_commission_recap(
         total_commission=sum(i.commission for i in items),
         total_management_share=sum(i.management_share for i in items),
         items=items,
+    )
+
+
+def _build_period_label(
+    year: int | None,
+    month: int | None,
+    start_date: date | None,
+    end_date: date | None,
+) -> str:
+    if start_date is not None or end_date is not None:
+        left = start_date.strftime("%d/%m/%Y") if start_date else "awal data"
+        right = end_date.strftime("%d/%m/%Y") if end_date else "sekarang"
+        return f"{left} s/d {right}"
+    if year is not None and month is not None:
+        return f"{MONTH_NAMES_ID[month]} {year}"
+    if year is not None:
+        return f"Tahun {year}"
+    return "seluruh periode"
+
+
+@router.get("/summary", response_model=DashboardSummaryResponse)
+async def get_dashboard_summary(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[User, Depends(require_management)],
+    year: int | None = Query(None, ge=2000, le=2100, description="Filter tahun"),
+    month: int | None = Query(None, ge=1, le=12, description="Filter bulan (1-12)"),
+    start_date: date | None = Query(None, description="Tanggal awal (YYYY-MM-DD)"),
+    end_date: date | None = Query(None, description="Tanggal akhir (YYYY-MM-DD)"),
+) -> DashboardSummaryResponse:
+    """Ringkasan naratif performa penjualan untuk dashboard manajemen.
+
+    Dihasilkan oleh Generative AI (LLM) bila dikonfigurasi, dengan fallback
+    otomatis ke ringkasan berbasis template agar endpoint selalu tersedia.
+    """
+    start_dt, end_dt, p_start, p_end = _resolve_date_range(
+        year, month, start_date, end_date
+    )
+
+    kpi = await get_dashboard_kpi(
+        db=db,
+        current_user=current_user,
+        year=year,
+        month=month,
+        start_date=start_date,
+        end_date=end_date,
+        freelancer_id=None,
+    )
+
+    approved_conditions = _build_report_conditions(
+        current_user, None, start_dt, end_dt, approved_only=True
+    )
+    product_perf = await _compute_product_performance(db, approved_conditions)
+
+    freelancer_perf = await get_freelancer_performance(
+        db=db,
+        current_user=current_user,
+        year=year,
+        month=month,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+    trend_year = year or datetime.now(UTC).year
+    annual_trend = await get_annual_sales_trend(
+        db=db,
+        current_user=current_user,
+        year=trend_year,
+        freelancer_id=None,
+    )
+
+    anomaly_conditions = []
+    if start_dt is not None:
+        anomaly_conditions.append(Report.report_date >= start_dt)
+    if end_dt is not None:
+        anomaly_conditions.append(Report.report_date < end_dt)
+    anomaly_conditions.append(Report.is_flagged_anomaly.is_(True))
+    anomaly_reports = (
+        await db.scalar(select(func.count(Report.id)).where(*anomaly_conditions)) or 0
+    )
+
+    best_month_item = max(annual_trend.items, key=lambda i: i.revenue, default=None)
+    best_month = (
+        {"label": best_month_item.month_label, "revenue": best_month_item.revenue}
+        if best_month_item is not None and best_month_item.revenue > 0
+        else None
+    )
+
+    ctx = build_context(
+        period_label=_build_period_label(year, month, start_date, end_date),
+        kpi=kpi.model_dump(),
+        top_products=[
+            {
+                "name": p.product_name,
+                "bottles": p.bottles_sold,
+                "revenue": p.revenue,
+                "share": p.contribution_percent,
+            }
+            for p in product_perf.items
+            if p.bottles_sold > 0
+        ],
+        top_freelancers=[
+            {
+                "name": f.freelancer_name,
+                "revenue": f.revenue,
+                "share": f.contribution_percent,
+            }
+            for f in freelancer_perf.items
+            if f.revenue > 0
+        ],
+        anomaly_reports=int(anomaly_reports),
+        total_freelancers=len(freelancer_perf.items),
+        best_month=best_month,
+    )
+
+    summary, highlights, source, model = await generate_summary(ctx)
+
+    return DashboardSummaryResponse(
+        period_label=ctx["period_label"],
+        summary=summary,
+        highlights=highlights,
+        source=source,
+        model=model,
+        generated_at=now_utc(),
     )

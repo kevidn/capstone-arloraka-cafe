@@ -79,6 +79,11 @@ class ReportVerifyRequest(BaseModel):
     )
 
 
+class AnomalyReasonSchema(BaseModel):
+    code: str
+    message: str
+
+
 class ReportResponse(BaseModel):
     id: int
     freelancer_id: int
@@ -95,7 +100,11 @@ class ReportResponse(BaseModel):
     commission_amount: int
     management_share: int
     is_flagged_anomaly: bool
-    anomaly_reason: str | None = None
+    anomaly_reasons: list[AnomalyReasonSchema] | None = None
+    scoring_status: str | None = None
+    model_version: str | None = None
+    model_score: float | None = None
+    model_threshold: float | None = None
     items: list[ReportItemResponse] = []
     proofs: list[ProofResponse] = []
     histories: list[ReportHistoryResponse] = []
