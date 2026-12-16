@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
 
     # --- AI Anomaly Detection (Isolation Forest service) ---
-    anomaly_service_url: str = "http://127.0.0.1:8000"
+    anomaly_service_url: str = "http://127.0.0.1:8001"
     anomaly_service_timeout: float = 10.0
 
     # --- Generative AI (narrative dashboard summary) ---

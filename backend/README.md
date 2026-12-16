@@ -194,7 +194,7 @@ Model Isolation Forest dijalankan sebagai servis FastAPI terpisah, lalu dipanggi
 Freelancer POST /api/v1/reports
    → backend simpan laporan ke database
    → backend hitung riwayat freelancer (prior_orders, prior_orders_at_location, prior_location_median)
-   → backend POST http://127.0.0.1:8000/score
+   → backend POST http://127.0.0.1:8001/score
    → hasil (is_anomaly, reasons, scoring_status, model_version, model_score) disimpan ke laporan
    → frontend menampilkan badge peringatan pada antrean verifikasi
 ```
@@ -210,21 +210,23 @@ forest/.venv/Scripts/pip install -r forest/requirements.txt
 
 # Jalankan servis AI (paket forest)
 cd forest
-.venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
+.venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8001
 ```
 
 Untuk memakai paket terpadu `ai-service/`, gunakan venv Python 3.13 yang sama (atau buat venv baru dari `ai-service/requirements.txt`):
 
 ```bash
-forest/.venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000 --app-dir ai-service
+forest/.venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8001 --app-dir ai-service
 ```
 
 **Konfigurasi `.env`:**
 
 ```env
-ANOMALY_SERVICE_URL=http://127.0.0.1:8000
+ANOMALY_SERVICE_URL=http://127.0.0.1:8001
 ANOMALY_SERVICE_TIMEOUT=10.0
 ```
+
+> Backend berjalan di port `8000`, sedangkan AI service memakai port `8001` agar tidak bentrok.
 
 **Kolom hasil AI pada tabel `reports`:**
 

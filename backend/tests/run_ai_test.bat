@@ -11,8 +11,8 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 
-echo [2/3] Menjalankan mock scoring service di port 8000 (background)...
-start "mock-forest" /min .venv\Scripts\python.exe -m uvicorn tests.mock_forest:app --host 127.0.0.1 --port 8000
+echo [2/3] Menjalankan mock scoring service di port 8001 (background)...
+start "mock-forest" /min .venv\Scripts\python.exe -m uvicorn tests.mock_forest:app --host 127.0.0.1 --port 8001
 
 REM Tunggu server siap
 powershell -NoProfile -Command "Start-Sleep -Seconds 3"

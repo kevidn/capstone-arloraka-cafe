@@ -12,7 +12,7 @@ Extract the entire ZIP into one directory. Use the Python major and minor versio
 
 ```bash
 python -m pip install -r requirements.txt
-python -m uvicorn api:app --host 127.0.0.1 --port 8000
+python -m uvicorn api:app --host 127.0.0.1 --port 8001
 ```
 
 `GET /health` reports the model version. `/docs` shows the request and response schema. `POST /score` uses the included `anomaly_model.joblib` by default. Deploy the bundled API and model together.

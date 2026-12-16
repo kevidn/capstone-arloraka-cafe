@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
@@ -57,13 +58,14 @@ async def main():
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         section("0. Cek AI scoring service hidup")
         import httpx as _httpx
+        scoring_url = settings.anomaly_service_url.rstrip("/")
         try:
-            h = _httpx.get("http://127.0.0.1:8000/health", timeout=5)
-            print(f"GET /score-service /health -> {h.status_code}")
+            h = _httpx.get(f"{scoring_url}/health", timeout=5)
+            print(f"GET {scoring_url}/health -> {h.status_code}")
             print(json.dumps(h.json(), indent=2))
         except Exception as e:
             print(f"!! Scoring service tidak terjangkau: {e}")
-            print("   Jalankan: python -m uvicorn tests.mock_forest:app --port 8000")
+            print(f"   Jalankan service di {scoring_url}")
             return
 
         section("1. Registrasi akun")
@@ -166,8 +168,9 @@ async def main():
         dump("GET /reports/{id}", {
             "id": d["id"], "is_flagged_anomaly": d["is_flagged_anomaly"],
             "anomaly_reasons": d["anomaly_reasons"], "scoring_status": d["scoring_status"],
-            "model_version": d["model_version"],
+            "model_version": d["model_version"], "anomaly_reason": d["anomaly_reason"],
         })
+        assert d["anomaly_reason"]
 
     app.dependency_overrides.clear()
     await test_engine.dispose()

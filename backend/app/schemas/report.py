@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.models.report import ReportStatus
 from app.schemas.product import ProductResponse
@@ -112,6 +112,14 @@ class ReportResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def anomaly_reason(self) -> str | None:
+        """Backward-compatible single-string reason for older frontend clients."""
+        if not self.anomaly_reasons:
+            return None
+        return "; ".join(reason.message for reason in self.anomaly_reasons)
 
 
 class PaginatedReportResponse(BaseModel):

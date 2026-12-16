@@ -18,15 +18,15 @@ if not exist "..\forest\.venv\Scripts\python.exe" (
     exit /b 1
 )
 
-echo [2/4] Menjalankan FOREST ASLI di port 8000 (background)...
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
-start "forest-asli" /min "..\forest\.venv\Scripts\python.exe" -m uvicorn api:app --host 127.0.0.1 --port 8000 --app-dir "..\forest"
+echo [2/4] Menjalankan FOREST ASLI di port 8001 (background)...
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
+start "forest-asli" /min "..\forest\.venv\Scripts\python.exe" -m uvicorn api:app --host 127.0.0.1 --port 8001 --app-dir "..\forest"
 powershell -NoProfile -Command "Start-Sleep -Seconds 5"
 
 echo [3/4] Cek forest service sudah siap...
-.venv\Scripts\python.exe -c "import httpx; r=httpx.get('http://127.0.0.1:8000/health',timeout=5); print('  forest service:', r.json())"
+.venv\Scripts\python.exe -c "import httpx; r=httpx.get('http://127.0.0.1:8001/health',timeout=5); print('  forest service:', r.json())"
 if errorlevel 1 (
-    echo !! Forest service belum siap. Pastikan port 8000 tidak dipakai proses lain.
+    echo !! Forest service belum siap. Pastikan port 8001 tidak dipakai proses lain.
     taskkill /FI "WINDOWTITLE eq forest-asli*" /T /F
     exit /b 1
 )
@@ -37,6 +37,6 @@ set PYTHONPATH=.
 
 echo.
 echo Menonaktifkan forest service...
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
 
 endlocal
