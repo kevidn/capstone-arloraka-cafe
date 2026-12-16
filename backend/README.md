@@ -183,7 +183,10 @@ Backend terhubung ke **dua layanan AI** sesuai arsitektur capstone.
 
 ### 8.1. AI Deteksi Laporan Janggal (Isolation Forest)
 
-Model Isolation Forest dari folder `forest/` dijalankan sebagai servis FastAPI terpisah, lalu dipanggil backend lewat HTTP.
+Model Isolation Forest dijalankan sebagai servis FastAPI terpisah, lalu dipanggil backend lewat HTTP. Tersedia dua paket yang kompatibel:
+
+- `forest/` — khusus endpoint `POST /score`.
+- `ai-service/` — versi terpadu: `POST /score` untuk anomali + `POST /summarize-dashboard` untuk ringkasan dashboard (Gemini). Backend saat ini tetap memakai `POST /score`, jadi bisa diarahkan ke salah satu paket tanpa perubahan kode.
 
 **Alur:**
 
@@ -205,9 +208,15 @@ Model dilatih dengan `scikit-learn==1.6.1`, jadi **wajib memakai Python 3.13** (
 py -3.13 -m venv forest/.venv
 forest/.venv/Scripts/pip install -r forest/requirements.txt
 
-# Jalankan servis AI
+# Jalankan servis AI (paket forest)
 cd forest
 .venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+Untuk memakai paket terpadu `ai-service/`, gunakan venv Python 3.13 yang sama (atau buat venv baru dari `ai-service/requirements.txt`):
+
+```bash
+forest/.venv/Scripts/python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000 --app-dir ai-service
 ```
 
 **Konfigurasi `.env`:**
