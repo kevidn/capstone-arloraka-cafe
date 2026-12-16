@@ -14,7 +14,7 @@ if not exist ".venv\Scripts\python.exe" (
 
 echo [2/3] Menjalankan mock LLM di port 8010 (background)...
 start "mock-llm" /min .venv\Scripts\python.exe -m uvicorn tests.mock_llm:app --host 127.0.0.1 --port 8010
-timeout /t 4 /nobreak
+powershell -NoProfile -Command "Start-Sleep -Seconds 4"
 
 echo [3/3] Menjalankan test Generative AI summary...
 set PYTHONPATH=.

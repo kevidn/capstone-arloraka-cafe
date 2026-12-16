@@ -15,7 +15,7 @@ echo [2/3] Menjalankan mock scoring service di port 8000 (background)...
 start "mock-forest" /min .venv\Scripts\python.exe -m uvicorn tests.mock_forest:app --host 127.0.0.1 --port 8000
 
 REM Tunggu server siap
-timeout /t 3 /nobreak
+powershell -NoProfile -Command "Start-Sleep -Seconds 3"
 
 echo [3/3] Menjalankan test integrasi...
 set PYTHONPATH=.
