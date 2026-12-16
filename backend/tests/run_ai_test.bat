@@ -15,13 +15,13 @@ echo [2/3] Menjalankan mock scoring service di port 8000 (background)...
 start "mock-forest" /min .venv\Scripts\python.exe -m uvicorn tests.mock_forest:app --host 127.0.0.1 --port 8000
 
 REM Tunggu server siap
-timeout /t 3 /nobreak >nul
+timeout /t 3 /nobreak
 
 echo [3/3] Menjalankan test integrasi...
 set PYTHONPATH=.
 .venv\Scripts\python.exe -m tests.test_ai_flow
 
 REM Matikan mock server
-taskkill /FI "WINDOWTITLE eq mock-forest*" /T /F >nul 2>&1
+taskkill /FI "WINDOWTITLE eq mock-forest*" /T /F
 
 endlocal

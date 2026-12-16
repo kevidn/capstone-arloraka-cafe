@@ -14,7 +14,7 @@ if not exist ".venv\Scripts\python.exe" (
 
 echo [2/3] Menjalankan mock LLM di port 8010 (background)...
 start "mock-llm" /min .venv\Scripts\python.exe -m uvicorn tests.mock_llm:app --host 127.0.0.1 --port 8010
-timeout /t 4 /nobreak >nul
+timeout /t 4 /nobreak
 
 echo [3/3] Menjalankan test Generative AI summary...
 set PYTHONPATH=.
@@ -22,6 +22,6 @@ set PYTHONPATH=.
 
 echo.
 echo Menonaktifkan mock LLM...
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8010 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }" >nul 2>&1
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8010 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }"
 
 endlocal
